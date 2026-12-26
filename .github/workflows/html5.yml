@@ -20,12 +20,26 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .haxelib
-          key: ${{ runner.os }}-haxelib-html5-v4-${{ hashFiles('building/libs.xml') }}
+          key: ${{ runner.os }}-haxelib-html5-v5-${{ hashFiles('building/libs.xml') }}
           restore-keys: |
-            ${{ runner.os }}-haxelib-html5-v4-
+            ${{ runner.os }}-haxelib-html5-v5-
 
       - name: Install dependencies
         run: haxe -cp commandline -D analyzer-optimize --run Main setup -s --no-vscheck
+
+      - name: Copy lime.ndll from Haxelib release
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path "$env:RUNNER_TEMP\lime-release" | Out-Null
+          Push-Location "$env:RUNNER_TEMP\lime-release"
+          haxelib newrepo
+          haxelib install lime 8.3.0
+          Pop-Location
+          $src = "$env:RUNNER_TEMP\lime-release\.haxelib\lime\8,3,0\ndll\Windows64\lime.ndll"
+          $dstDir = ".haxelib\lime\git\ndll\Windows64"
+          New-Item -ItemType Directory -Force -Path $dstDir | Out-Null
+          Copy-Item $src "$dstDir\lime.ndll" -Force
+          Get-Item "$dstDir\lime.ndll"
 
       - name: Build HTML5
         run: haxelib run lime build html5 -final
