@@ -20,12 +20,23 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .haxelib
-          key: ${{ runner.os }}-haxelib-html5-v6-${{ hashFiles('building/libs.xml') }}
+          key: ${{ runner.os }}-haxelib-html5-v7-${{ hashFiles('building/libs.xml') }}
           restore-keys: |
-            ${{ runner.os }}-haxelib-html5-v6-
+            ${{ runner.os }}-haxelib-html5-v7-
 
       - name: Install dependencies
         run: haxe -cp commandline -D analyzer-optimize --run Main setup -s --no-vscheck
+
+      - name: Init Lime submodules
+        shell: pwsh
+        run: |
+          Get-ChildItem ".haxelib" -Directory | ForEach-Object {
+            $gitDir = Join-Path $_.FullName "git"
+            if (Test-Path (Join-Path $gitDir ".gitmodules")) {
+              Write-Host "Init submodules in $gitDir"
+              git -C $gitDir submodule update --init --recursive
+            }
+          }
 
       - name: Rebuild Lime NDLL
         run: haxelib run lime rebuild windows
