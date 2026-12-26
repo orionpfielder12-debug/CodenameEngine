@@ -27,7 +27,7 @@ jobs:
             exit 1
           }
           Write-Host "Checking out tag: $tag"
-          git checkout $tag
+          git checkout -f $tag
 
       - name: Setup Haxe
         uses: krdlab/setup-haxe@v1
@@ -74,7 +74,3 @@ jobs:
           name: CodenameEngine-HTML5
           path: export/release/html5/bin
           if-no-files-found: error
-
-    
-          
-    
