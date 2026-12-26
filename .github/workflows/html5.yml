@@ -5,7 +5,8 @@ on:
 
 jobs:
   build-html5:
-    runs-on: ubuntu-latest
+    runs-on: windows-latest
+    timeout-minutes: 60
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -15,24 +16,16 @@ jobs:
         with:
           haxe-version: 4.3.7
 
-      - name: Install system dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y g++ libvlc-dev libvlccore-dev libwayland-dev wayland-protocols libxkbcommon-dev libegl1-mesa-dev libgles2-mesa-dev libgl1-mesa-dev libasound2-dev libpulse-dev libudev-dev libdbus-1-dev libibus-1.0-dev libx11-dev libxext-dev libxi-dev libxrandr-dev libxinerama-dev libxcursor-dev libxfixes-dev libxss-dev libxtst-dev
-
       - name: Cache Haxelib
         uses: actions/cache@v4
         with:
           path: .haxelib
-          key: ${{ runner.os }}-haxelib-html5-v3-${{ hashFiles('building/libs.xml') }}
+          key: ${{ runner.os }}-haxelib-html5-v4-${{ hashFiles('building/libs.xml') }}
           restore-keys: |
-            ${{ runner.os }}-haxelib-html5-v3-
+            ${{ runner.os }}-haxelib-html5-v4-
 
       - name: Install dependencies
-        run: haxe -cp commandline -D analyzer-optimize --run Main setup -s
-
-      - name: Rebuild Lime
-        run: haxelib run lime rebuild linux -64
+        run: haxe -cp commandline -D analyzer-optimize --run Main setup -s --no-vscheck
 
       - name: Build HTML5
         run: haxelib run lime build html5 -final
