@@ -16,7 +16,10 @@ jobs:
       - name: Checkout Codename v1.0.1
         shell: pwsh
         run: |
-          git fetch --tags
+          git remote add upstream https://github.com/CodenameCrew/CodenameEngine.git
+          git fetch upstream --tags
+          Write-Host "All tags:"
+          git tag -l
           $tag = git tag -l "*1.0.1*" | Select-Object -First 1
           if (-not $tag) {
             Write-Host "No 1.0.1 tag found. Available tags:"
@@ -71,6 +74,7 @@ jobs:
           name: CodenameEngine-HTML5
           path: export/release/html5/bin
           if-no-files-found: error
+
     
           
     
