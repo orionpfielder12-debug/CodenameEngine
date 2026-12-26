@@ -10,6 +10,21 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Checkout Codename v1.0.1
+        shell: pwsh
+        run: |
+          git fetch --tags
+          $tag = git tag -l "*1.0.1*" | Select-Object -First 1
+          if (-not $tag) {
+            Write-Host "No 1.0.1 tag found. Available tags:"
+            git tag -l
+            exit 1
+          }
+          Write-Host "Checking out tag: $tag"
+          git checkout $tag
 
       - name: Setup Haxe
         uses: krdlab/setup-haxe@v1
@@ -20,26 +35,32 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .haxelib
-          key: ${{ runner.os }}-haxelib-html5-v7-${{ hashFiles('building/libs.xml') }}
+          key: ${{ runner.os }}-haxelib-html5-v101-${{ hashFiles('building/libs.xml') }}
           restore-keys: |
-            ${{ runner.os }}-haxelib-html5-v7-
+            ${{ runner.os }}-haxelib-html5-v101-
 
       - name: Install dependencies
         run: haxe -cp commandline -D analyzer-optimize --run Main setup -s --no-vscheck
 
-      - name: Init Lime submodules
+      - name: Copy lime.ndll if missing
         shell: pwsh
         run: |
-          Get-ChildItem ".haxelib" -Directory | ForEach-Object {
-            $gitDir = Join-Path $_.FullName "git"
-            if (Test-Path (Join-Path $gitDir ".gitmodules")) {
-              Write-Host "Init submodules in $gitDir"
-              git -C $gitDir submodule update --init --recursive
-            }
+          $dst = ".haxelib\lime\git\ndll\Windows64\lime.ndll"
+          if (Test-Path $dst) {
+            Write-Host "lime.ndll already exists"
+          } elseif (Test-Path ".haxelib\lime\git") {
+            New-Item -ItemType Directory -Force -Path "$env:RUNNER_TEMP\lime-release" | Out-Null
+            Push-Location "$env:RUNNER_TEMP\lime-release"
+            haxelib newrepo
+            haxelib install lime 8.1.2
+            Pop-Location
+            $src = "$env:RUNNER_TEMP\lime-release\.haxelib\lime\8,1,2\ndll\Windows64\lime.ndll"
+            New-Item -ItemType Directory -Force -Path (Split-Path $dst) | Out-Null
+            Copy-Item $src $dst -Force
+            Write-Host "Copied lime.ndll from Haxelib 8.1.2"
+          } else {
+            Write-Host "Lime is not a git install, nothing to copy"
           }
-
-      - name: Rebuild Lime NDLL
-        run: haxelib run lime rebuild windows
 
       - name: Build HTML5
         run: haxelib run lime build html5 -final
@@ -50,5 +71,6 @@ jobs:
           name: CodenameEngine-HTML5
           path: export/release/html5/bin
           if-no-files-found: error
+    
           
     
