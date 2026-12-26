@@ -68,8 +68,20 @@ jobs:
       - name: Patch for HTML5
         shell: pwsh
         run: |
+          $tagDate = git log -1 --format=%cI v1.0.1
+          Write-Host "v1.0.1 date: $tagDate"
+          Get-ChildItem ".haxelib" -Directory | ForEach-Object {
+            $gitDir = Join-Path $_.FullName "git"
+            if (Test-Path (Join-Path $gitDir ".git")) {
+              git -C $gitDir fetch --quiet origin
+              $commit = git -C $gitDir rev-list -1 --before="$tagDate" HEAD
+              if ($commit) {
+                Write-Host "Pinning $($_.Name) to $commit"
+                git -C $gitDir checkout -f $commit --quiet
+              }
+            }
+          }
           haxelib install flixel-addons
-          haxelib install lime 8.3.0
           $stub = @'
           package funkin.backend.system;
           import openfl.utils.Assets;
