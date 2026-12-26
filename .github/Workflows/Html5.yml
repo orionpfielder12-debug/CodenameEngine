@@ -1,0 +1,37 @@
+name: HTML5 Build
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-html5:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Haxe
+        uses: krdlab/setup-haxe@v1
+        with:
+          haxe-version: 4.3.7
+
+      - name: Cache Haxelib
+        uses: actions/cache@v4
+        with:
+          path: .haxelib
+          key: ${{ runner.os }}-haxelib-html5-${{ hashFiles('building/libs.xml') }}
+          restore-keys: |
+            ${{ runner.os }}-haxelib-html5-
+
+      - name: Install dependencies
+        run: haxe -cp commandline -D analyzer-optimize --run Main setup -s
+
+      - name: Build HTML5
+        run: haxelib run lime build html5 -final
+
+      - name: Upload HTML5 build
+        uses: actions/upload-artifact@v4
+        with:
+          name: CodenameEngine-HTML5
+          path: export/release/html5/bin
+          if-no-files-found: error
