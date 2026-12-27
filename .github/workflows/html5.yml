@@ -37,6 +37,17 @@ jobs:
           Write-Host "Checking out tag: $tag"
           git checkout -f $tag
 
+      - name: Clone Dustin mod
+        shell: pwsh
+        run: |
+          git clone --depth 1 https://github.com/lunarcleint/dustin-mod.git mods/Dustin
+          Remove-Item "mods/Dustin/.git" -Recurse -Force
+          Get-ChildItem "mods/Dustin" | ForEach-Object { Write-Host "Dustin: $($_.Name)" }
+          $files = Get-ChildItem "mods" -Recurse -File
+          $files | ForEach-Object { $_.FullName.Substring((Get-Location).Path.Length + 1).Replace("\", "/") } | Set-Content "modmanifest.txt"
+          Write-Host "Manifest entries: $($files.Count)"
+          Write-Host "Mods total MB: $([math]::Round(($files | Measure-Object Length -Sum).Sum / 1MB, 1))"
+
       - name: Setup Haxe
         uses: krdlab/setup-haxe@v1
         with:
@@ -101,15 +112,60 @@ jobs:
           import openfl.utils.Assets;
           #end
           class WebFileSystem {
+            static var manifest:Array<String> = null;
+            static function norm(path:String):String {
+              var p = path;
+              while (StringTools.startsWith(p, "./")) p = p.substr(2);
+              while (p.length > 0 && StringTools.endsWith(p, "/")) p = p.substr(0, p.length - 1);
+              return p;
+            }
+            static function loadManifest():Array<String> {
+              if (manifest != null) return manifest;
+              manifest = [];
+              #if js
+              try {
+                var xhr = new js.html.XMLHttpRequest();
+                xhr.open("GET", "modmanifest.txt", false);
+                xhr.send();
+                if (xhr.status == 200 || xhr.status == 0) {
+                  for (line in xhr.responseText.split("\n")) {
+                    var t = StringTools.trim(line);
+                    if (t != "") manifest.push(t);
+                  }
+                }
+              } catch(e:Dynamic) {}
+              #end
+              return manifest;
+            }
             public static function exists(path:String):Bool {
               #if macro
               return sys.FileSystem.exists(path);
               #else
-              return Assets.exists(path);
+              var p = norm(path);
+              if (p == "" || p == "mods") return true;
+              for (entry in loadManifest()) if (entry == p || StringTools.startsWith(entry, p + "/")) return true;
+              return Assets.exists(p) || Assets.exists(path);
               #end
             }
-            public static function isDirectory(path:String):Bool return false;
-            public static function readDirectory(path:String):Array<String> return [];
+            public static function isDirectory(path:String):Bool {
+              var p = norm(path);
+              if (p == "" || p == "mods") return true;
+              for (entry in loadManifest()) if (StringTools.startsWith(entry, p + "/")) return true;
+              return false;
+            }
+            public static function readDirectory(path:String):Array<String> {
+              var p = norm(path);
+              var prefix = p == "" ? "" : p + "/";
+              var result:Array<String> = [];
+              for (entry in loadManifest()) {
+                if (StringTools.startsWith(entry, prefix)) {
+                  var rest = entry.substr(prefix.length);
+                  var name = rest.split("/")[0];
+                  if (name != "" && !result.contains(name)) result.push(name);
+                }
+              }
+              return result;
+            }
             public static function createDirectory(path:String):Void {}
             public static function deleteFile(path:String):Void {}
             public static function deleteDirectory(path:String):Void {}
@@ -130,11 +186,48 @@ jobs:
           import haxe.io.BytesInput;
           import haxe.io.BytesOutput;
           class WebFile {
+            static var textCache:Map<String,String> = new Map();
+            static function norm(path:String):String {
+              var p = path;
+              while (StringTools.startsWith(p, "./")) p = p.substr(2);
+              return p;
+            }
+            static function fetchText(path:String):String {
+              if (textCache.exists(path)) return textCache.get(path);
+              var result = "";
+              #if js
+              try {
+                var xhr = new js.html.XMLHttpRequest();
+                xhr.open("GET", path, false);
+                xhr.send();
+                if (xhr.status == 200 || xhr.status == 0) result = xhr.responseText;
+              } catch(e:Dynamic) {}
+              #end
+              textCache.set(path, result);
+              return result;
+            }
+            static function fetchBytes(path:String):Bytes {
+              #if js
+              try {
+                var xhr = new js.html.XMLHttpRequest();
+                xhr.open("GET", path, false);
+                xhr.responseType = js.html.XMLHttpRequestResponseType.ARRAYBUFFER;
+                xhr.send();
+                if (xhr.status == 200 || xhr.status == 0) {
+                  var buf:js.lib.ArrayBuffer = cast xhr.response;
+                  if (buf != null) return Bytes.ofData(buf);
+                }
+              } catch(e:Dynamic) {}
+              #end
+              return Bytes.alloc(0);
+            }
             public static function getContent(path:String):String {
               #if macro
               return try sys.io.File.getContent(path) catch(e:Dynamic) "";
               #else
               var t = Assets.getText(path);
+              if (t == null) t = Assets.getText(norm(path));
+              if (t == null) t = fetchText(norm(path));
               return t == null ? "" : t;
               #end
             }
@@ -143,6 +236,8 @@ jobs:
               return try sys.io.File.getBytes(path) catch(e:Dynamic) Bytes.alloc(0);
               #else
               var b = Assets.getBytes(path);
+              if (b == null) b = Assets.getBytes(norm(path));
+              if (b == null) b = fetchBytes(norm(path));
               return b == null ? Bytes.alloc(0) : b;
               #end
             }
@@ -246,6 +341,13 @@ jobs:
               $new = $new.Replace(".getFiles(", ".list(")
               $new = $new -replace "[\w\.]+\.list\([^)]*\)", "([]:Array<String>)"
             }
+            if ($_.Name -eq "ModsFolder.hx") {
+              $new = $new -replace "(currentModFolder\s*:\s*String)\s*(=[^;]*)?;", '$1 = "Dustin";'
+              $new = $new -replace "(var currentModFolder)\s*(=[^;]*)?;", '$1:String = "Dustin";'
+            }
+            if ($_.Name -eq "Options.hx") {
+              $new = $new -replace "(lastLoadedMod\s*:\s*String)\s*(=[^;]*)?;", '$1 = "Dustin";'
+            }
             if ($new -ne $text) { Set-Content $_.FullName $new }
           }
           $proj = Get-Content "Project.xml" -Raw
@@ -273,6 +375,10 @@ jobs:
             if ($n -ne $t) { Set-Content $_.FullName $n; Write-Host "Initialized bleft in PathExtrude" }
             Select-String -Path $_.FullName -Pattern "bleft" | ForEach-Object { Write-Host "$($_.LineNumber): $($_.Line.Trim())" }
           }
+          Get-ChildItem "source" -Recurse -Include "ModsFolder.hx", "Options.hx" | ForEach-Object {
+            Write-Host "--- $($_.FullName)"
+            Select-String -Path $_.FullName -Pattern "currentModFolder|lastLoadedMod|modsPath|switchMod|reloadMods" | ForEach-Object { Write-Host "$($_.LineNumber): $($_.Line.Trim())" }
+          }
           Write-Host "=== DIAGNOSTIC LINES ==="
           $diagFiles = @(
             "source/funkin/backend/utils/AudioAnalyzer.hx",
@@ -297,6 +403,14 @@ jobs:
 
       - name: Build HTML5
         run: haxelib run lime build html5 -final
+
+      - name: Copy Dustin into build
+        shell: pwsh
+        run: |
+          Copy-Item "mods" "export/release/html5/bin/mods" -Recurse -Force
+          Copy-Item "modmanifest.txt" "export/release/html5/bin/modmanifest.txt" -Force
+          Get-ChildItem "export/release/html5/bin" | ForEach-Object { Write-Host "bin: $($_.Name)" }
+          Get-ChildItem "export/release/html5/bin/mods/Dustin" | ForEach-Object { Write-Host "bin/mods/Dustin: $($_.Name)" }
 
       - name: Upload HTML5 build
         uses: actions/upload-artifact@v4
