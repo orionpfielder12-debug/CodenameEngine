@@ -246,10 +246,13 @@ jobs:
           Select-String -Path "Project.xml" -Pattern "away3d|flixel-addons" | ForEach-Object { Write-Host $_.Line }
           Get-ChildItem "source", ".haxelib/openfl" -Recurse -Filter "Context3D.hx" -ErrorAction SilentlyContinue | ForEach-Object {
             $t = Get-Content $_.FullName -Raw
-            if ($t -notmatch "__clear") {
-              $n = $t -replace "(class Context3D[^{]*\{)", '$1 public function __clear(...args:Dynamic):Void {}'
-              if ($n -ne $t) { Set-Content $_.FullName $n; Write-Host "Added __clear to $($_.FullName)" }
-            }
+            $n = $t -replace "(class Context3D[^{]*\{)", '$1 public function __clear(...args:Dynamic):Void {}'
+            if ($n -ne $t) { Set-Content $_.FullName $n; Write-Host "Added __clear to $($_.FullName)" }
+          }
+          Get-ChildItem ".haxelib/openfl" -Recurse -Include "BitmapData.hx", "Context3DDisplayObject.hx" -ErrorAction SilentlyContinue | ForEach-Object {
+            $t = Get-Content $_.FullName -Raw
+            $n = $t.Replace(".__clear(true)", ".clear()").Replace(".__clear(false)", ".clear()").Replace(".__clear()", ".clear()")
+            if ($n -ne $t) { Set-Content $_.FullName $n; Write-Host "Rewrote __clear call in $($_.Name)" }
           }
           Write-Host "=== DIAGNOSTIC LINES ==="
           $diagFiles = @(
