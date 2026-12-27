@@ -82,6 +82,7 @@ jobs:
             }
           }
           haxelib install flixel-addons
+          haxelib install away3d
           $stub = @'
           package funkin.backend.system;
           #if !macro
@@ -168,8 +169,9 @@ jobs:
           $proj = Get-Content "Project.xml" -Raw
           if ($proj -notmatch "flixel-addons") {
             $proj = $proj.Replace("</project>", "  <haxelib name=`"flixel-addons`" />`n</project>")
-            Set-Content "Project.xml" $proj
           }
+          $proj = $proj.Replace("</project>", "  <haxelib name=`"away3d`" />`n</project>")
+          Set-Content "Project.xml" $proj
           Write-Host "Patch done"
 
       - name: Build HTML5
