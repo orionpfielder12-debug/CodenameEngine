@@ -157,8 +157,30 @@ jobs:
           New-Item -ItemType Directory -Force -Path "source/away3d/utils" | Out-Null
           Set-Content "source/away3d/utils/Utils.hx" "package away3d.utils;`nclass Utils { public static function expect<T>(v:T):T return v; }"
           New-Item -ItemType Directory -Force -Path "source/funkin/editors/charter" | Out-Null
-          Set-Content "source/funkin/editors/charter/ZipUtil.hx" "package funkin.editors.charter;`nclass ZipUtil { public function new(?a:Dynamic, ?b:Dynamic) {} public static function compress(a:Dynamic, ?b:Dynamic):Dynamic return null; public static function decompress(a:Dynamic, ?b:Dynamic):Dynamic return null; }"
-          Set-Content "source/funkin/backend/system/CommandLineHandler.hx" "package funkin.backend.system;`nclass CommandLineHandler { public static function parse(...args:Dynamic):Void {} public static function handle(...args:Dynamic):Void {} public static function init(...args:Dynamic):Void {} public static function process(...args:Dynamic):Void {} }"
+          Set-Content "source/funkin/editors/charter/ZipUtil.hx" "package funkin.editors.charter;`nclass ZipUtil { public function new(?a:Dynamic, ?b:Dynamic) {} public static function compress(a:Dynamic, ?b:Dynamic):Dynamic return null; public static function decompress(a:Dynamic, ?b:Dynamic):Dynamic return null; public static function unzip(...args:Dynamic):Dynamic return null; public static function zip(...args:Dynamic):Dynamic return null; }"
+          Set-Content "source/funkin/backend/system/CommandLineHandler.hx" "package funkin.backend.system;`nclass CommandLineHandler { public static function parseCommandLine(...args:Dynamic):Void {} public static function parse(...args:Dynamic):Void {} public static function handle(...args:Dynamic):Void {} public static function init(...args:Dynamic):Void {} public static function process(...args:Dynamic):Void {} }"
+          $stub3 = @'
+          package funkin.backend.system;
+          class WebSys {
+            public static function args():Array<String> return [];
+            public static function getEnv(s:String):String return null;
+            public static function putEnv(s:String, v:String):Void {}
+            public static function environment():Map<String,String> return new Map();
+            public static function getCwd():String return "";
+            public static function setCwd(s:String):Void {}
+            public static function systemName():String return "HTML5";
+            public static function executablePath():String return "";
+            public static function programPath():String return "";
+            public static function exit(code:Int):Void {}
+            public static function sleep(seconds:Float):Void {}
+            public static function time():Float return Date.now().getTime() / 1000;
+            public static function cpuTime():Float return 0;
+            public static function command(cmd:String, ?args:Array<String>):Int return 0;
+            public static function print(v:Dynamic):Void trace(v);
+            public static function println(v:Dynamic):Void trace(v);
+          }
+          '@
+          Set-Content "source/funkin/backend/system/WebSys.hx" $stub3
           Get-ChildItem "source" -Recurse -Filter "*.hx" | ForEach-Object {
             $text = Get-Content $_.FullName -Raw
             $new = $text.Replace("import sys.FileSystem;", "import funkin.backend.system.WebFileSystem as FileSystem;")
@@ -169,7 +191,9 @@ jobs:
             $new = $new.Replace("sys.io.FileInput", "funkin.backend.system.WebFileInput")
             $new = $new.Replace("sys.io.FileOutput", "funkin.backend.system.WebFileOutput")
             $new = $new.Replace("sys.io.File", "funkin.backend.system.WebFile")
-            $new = $new -replace "__freqCalculating\s*=\s*[^;]+;", ""
+            $new = $new -replace "__freqCalculating\s*(\+\+|--);", ""
+            $new = $new -replace "__freqCalculating\s*(\+=|-=|=)\s*[^;]+;", ""
+            if ($_.Name -ne "WebSys.hx") { $new = $new.Replace("Sys.", "funkin.backend.system.WebSys.") }
             $new = $new.Replace("__freqCalculating", "0")
             if ($_.Name -eq "EditorTreeMenu.hx") {
               $new = ($new -split "`n" | Where-Object { $_ -notmatch "\.rotation" }) -join "`n"
