@@ -102,10 +102,51 @@ jobs:
           '@
           New-Item -ItemType Directory -Force -Path "source/funkin/backend/system" | Out-Null
           Set-Content "source/funkin/backend/system/WebFileSystem.hx" $stub
+          $stub2 = @'
+          package funkin.backend.system;
+          import openfl.utils.Assets;
+          import haxe.io.Bytes;
+          import haxe.io.BytesInput;
+          import haxe.io.BytesOutput;
+          class WebFile {
+            public static function getContent(path:String):String {
+              var t = Assets.getText(path);
+              return t == null ? "" : t;
+            }
+            public static function getBytes(path:String):Bytes {
+              var b = Assets.getBytes(path);
+              return b == null ? Bytes.alloc(0) : b;
+            }
+            public static function saveContent(path:String, content:String):Void {}
+            public static function saveBytes(path:String, bytes:Bytes):Void {}
+            public static function copy(srcPath:String, dstPath:String):Void {}
+            public static function read(path:String, binary:Bool = false):BytesInput {
+              return new BytesInput(getBytes(path));
+            }
+            public static function write(path:String, binary:Bool = false):BytesOutput {
+              return new BytesOutput();
+            }
+            public static function append(path:String, binary:Bool = false):BytesOutput {
+              return new BytesOutput();
+            }
+            public static function update(path:String, binary:Bool = false):BytesOutput {
+              return new BytesOutput();
+            }
+          }
+          '@
+          Set-Content "source/funkin/backend/system/WebFile.hx" $stub2
+          Set-Content "source/funkin/backend/system/WebFileInput.hx" "package funkin.backend.system;`ntypedef WebFileInput = haxe.io.BytesInput;"
+          Set-Content "source/funkin/backend/system/WebFileOutput.hx" "package funkin.backend.system;`ntypedef WebFileOutput = haxe.io.BytesOutput;"
           Get-ChildItem "source" -Recurse -Filter "*.hx" | ForEach-Object {
             $text = Get-Content $_.FullName -Raw
             $new = $text.Replace("import sys.FileSystem;", "import funkin.backend.system.WebFileSystem as FileSystem;")
             $new = $new.Replace("sys.FileSystem", "funkin.backend.system.WebFileSystem")
+            $new = $new.Replace("import sys.io.FileInput;", "import funkin.backend.system.WebFileInput as FileInput;")
+            $new = $new.Replace("import sys.io.FileOutput;", "import funkin.backend.system.WebFileOutput as FileOutput;")
+            $new = $new.Replace("import sys.io.File;", "import funkin.backend.system.WebFile as File;")
+            $new = $new.Replace("sys.io.FileInput", "funkin.backend.system.WebFileInput")
+            $new = $new.Replace("sys.io.FileOutput", "funkin.backend.system.WebFileOutput")
+            $new = $new.Replace("sys.io.File", "funkin.backend.system.WebFile")
             if ($new -ne $text) { Set-Content $_.FullName $new }
           }
           $proj = Get-Content "Project.xml" -Raw
