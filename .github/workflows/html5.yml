@@ -154,6 +154,8 @@ jobs:
           Set-Content "source/funkin/backend/system/WebFile.hx" $stub2
           Set-Content "source/funkin/backend/system/WebFileInput.hx" "package funkin.backend.system;`ntypedef WebFileInput = haxe.io.BytesInput;"
           Set-Content "source/funkin/backend/system/WebFileOutput.hx" "package funkin.backend.system;`ntypedef WebFileOutput = haxe.io.BytesOutput;"
+          New-Item -ItemType Directory -Force -Path "source/away3d/utils" | Out-Null
+          Set-Content "source/away3d/utils/Utils.hx" "package away3d.utils;`nclass Utils {}"
           Get-ChildItem "source" -Recurse -Filter "*.hx" | ForEach-Object {
             $text = Get-Content $_.FullName -Raw
             $new = $text.Replace("import sys.FileSystem;", "import funkin.backend.system.WebFileSystem as FileSystem;")
@@ -172,6 +174,7 @@ jobs:
           }
           $proj = $proj.Replace("</project>", "  <haxelib name=`"away3d`" />`n</project>")
           Set-Content "Project.xml" $proj
+          Select-String -Path "Project.xml" -Pattern "away3d|flixel-addons" | ForEach-Object { Write-Host $_.Line }
           Write-Host "Patch done"
 
       - name: Build HTML5
