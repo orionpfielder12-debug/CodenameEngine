@@ -166,6 +166,10 @@ jobs:
             $new = $new.Replace("sys.io.FileInput", "funkin.backend.system.WebFileInput")
             $new = $new.Replace("sys.io.FileOutput", "funkin.backend.system.WebFileOutput")
             $new = $new.Replace("sys.io.File", "funkin.backend.system.WebFile")
+            $new = $new.Replace("__freqCalculating = true;", "")
+            $new = $new.Replace("__freqCalculating = false;", "")
+            $new = $new.Replace("__freqCalculating", "false")
+            $new = ($new -split "`n" | Where-Object { $_ -notmatch "backdrop\.rotation" }) -join "`n"
             if ($new -ne $text) { Set-Content $_.FullName $new }
           }
           $proj = Get-Content "Project.xml" -Raw
@@ -174,6 +178,7 @@ jobs:
           }
           $proj = $proj.Replace("</project>", "  <haxelib name=`"away3d`" />`n</project>")
           Set-Content "Project.xml" $proj
+          Get-ChildItem "source" -Recurse -Filter "*.hx" | Select-String -Pattern "ZipUtil|CommandLineHandler" | ForEach-Object { Write-Host "$($_.Path):$($_.LineNumber): $($_.Line.Trim())" }
           Select-String -Path "Project.xml" -Pattern "away3d|flixel-addons" | ForEach-Object { Write-Host $_.Line }
           Write-Host "Patch done"
 
