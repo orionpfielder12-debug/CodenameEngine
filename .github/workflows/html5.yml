@@ -201,17 +201,19 @@ jobs:
             $new = $new -replace "(?<![\w.])FileSystem\.", "funkin.backend.system.WebFileSystem."
             if ($_.Name -eq "AudioAnalyzer.hx") {
               $new = $new -replace "(?m)^\s*import [^;]*ArrayBufferIO[^;]*;\r?\n", ""
-              $new = $new.Replace("ArrayBufferIO", "Dynamic")
+              $new = $new.Replace("ArrayBufferIO", "js.lib.DataView")
+              $new = $new.Replace(".get(", ".getInt8(")
               $new = $new.Replace("buffer.length", "buffer.byteLength")
             }
             if ($_.Name -eq "HTML5AudioSource.hx") {
               $new = $new -replace "(class HTML5AudioSource[^{]*\{)", '$1 var loopTime:Float = 0;'
             }
             if ($_.Name -eq "SoundChannel.hx") {
-              $new = $new.Replace("(buf)", "(cast buf)")
+              $new = $new -replace "(?<![\w(])buf(?=[,)])", "(cast buf)"
             }
             if ($_.Name -eq "TranslationUtil.hx") {
               $new = $new.Replace(".getFiles(", ".list(")
+              $new = $new -replace "[\w\.]+\.list\([^)]*\)", "([]:Array<String>)"
             }
             if ($new -ne $text) { Set-Content $_.FullName $new }
           }
@@ -223,12 +225,11 @@ jobs:
           Set-Content "Project.xml" $proj
           Get-ChildItem "source" -Recurse -Filter "*.hx" | Select-String -Pattern "ZipUtil|CommandLineHandler|Sys\." | ForEach-Object { Write-Host "$($_.Path):$($_.LineNumber): $($_.Line.Trim())" }
           Select-String -Path "Project.xml" -Pattern "away3d|flixel-addons" | ForEach-Object { Write-Host $_.Line }
-          if (Test-Path ".haxelib/openfl/git/src") {
-            Get-ChildItem ".haxelib/openfl/git/src" -Recurse -Filter "*.hx" | ForEach-Object {
-              $t = Get-Content $_.FullName -Raw
-              $n = $t.Replace(".__clear(", ".clear(")
-              if ($n -ne $t) { Set-Content $_.FullName $n; Write-Host "Patched __clear in $($_.Name)" }
-            }
+          $ctxPath = ".haxelib/openfl/git/src/openfl/display3D/Context3D.hx"
+          if (Test-Path $ctxPath) {
+            $t = Get-Content $ctxPath -Raw
+            $n = $t -replace "(class Context3D[^{]*\{)", '$1 public function __clear(...args:Dynamic):Void {}'
+            if ($n -ne $t) { Set-Content $ctxPath $n; Write-Host "Added __clear to Context3D" }
           }
           Write-Host "=== DIAGNOSTIC LINES ==="
           $diagFiles = @(
