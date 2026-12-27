@@ -46,9 +46,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .haxelib
-          key: ${{ runner.os }}-haxelib-html5-v101-${{ hashFiles('building/libs.xml') }}
+          key: ${{ runner.os }}-haxelib-html5-v101-v2-${{ hashFiles('building/libs.xml') }}
           restore-keys: |
-            ${{ runner.os }}-haxelib-html5-v101-
+            ${{ runner.os }}-haxelib-html5-v101-v2-
 
       - name: Install dependencies
         run: haxe -cp commandline -D analyzer-optimize --run Main setup -s --no-vscheck
@@ -78,6 +78,10 @@ jobs:
         run: |
           $tagDate = git log -1 --format=%cI v1.0.1
           Write-Host "v1.0.1 date: $tagDate"
+          Write-Host "openfl dir:"
+          Get-ChildItem ".haxelib/openfl" -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "  $($_.Name)" }
+          Write-Host "lime dir:"
+          Get-ChildItem ".haxelib/lime" -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "  $($_.Name)" }
           Get-ChildItem ".haxelib" -Directory | ForEach-Object {
             $gitDir = Join-Path $_.FullName "git"
             if (Test-Path (Join-Path $gitDir ".git")) {
