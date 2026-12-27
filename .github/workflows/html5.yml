@@ -254,6 +254,13 @@ jobs:
             $n = $t.Replace(".__clear(true)", ".clear()").Replace(".__clear(false)", ".clear()").Replace(".__clear()", ".clear()")
             if ($n -ne $t) { Set-Content $_.FullName $n; Write-Host "Rewrote __clear call in $($_.Name)" }
           }
+          Get-ChildItem ".haxelib/away3d" -Recurse -Filter "PathExtrude.hx" -ErrorAction SilentlyContinue | ForEach-Object {
+            $t = Get-Content $_.FullName -Raw
+            $n = $t -replace "(var\s+bleft\s*:\s*[\w\.]+)\s*([;,])", '$1 = null$2'
+            $n = $n -replace "(var\s+bleft)\s*([;,])", '$1 = null$2'
+            if ($n -ne $t) { Set-Content $_.FullName $n; Write-Host "Initialized bleft in PathExtrude" }
+            Select-String -Path $_.FullName -Pattern "bleft" | ForEach-Object { Write-Host "$($_.LineNumber): $($_.Line.Trim())" }
+          }
           Write-Host "=== DIAGNOSTIC LINES ==="
           $diagFiles = @(
             "source/funkin/backend/utils/AudioAnalyzer.hx",
