@@ -155,7 +155,7 @@ jobs:
           Set-Content "source/funkin/backend/system/WebFileInput.hx" "package funkin.backend.system;`ntypedef WebFileInput = haxe.io.BytesInput;"
           Set-Content "source/funkin/backend/system/WebFileOutput.hx" "package funkin.backend.system;`ntypedef WebFileOutput = haxe.io.BytesOutput;"
           New-Item -ItemType Directory -Force -Path "source/away3d/utils" | Out-Null
-          Set-Content "source/away3d/utils/Utils.hx" "package away3d.utils;`nclass Utils { public static function expect<T>(v:T):T return v; }"
+          Set-Content "source/away3d/utils/Utils.hx" "package away3d.utils;`nclass Utils { public static function expect<T>(v:Dynamic, ?t:Dynamic):T return cast v; }"
           New-Item -ItemType Directory -Force -Path "source/funkin/editors/charter" | Out-Null
           Set-Content "source/funkin/editors/charter/ZipUtil.hx" "package funkin.editors.charter;`nclass ZipUtil { public function new(?a:Dynamic, ?b:Dynamic) {} public static function compress(a:Dynamic, ?b:Dynamic):Dynamic return null; public static function decompress(a:Dynamic, ?b:Dynamic):Dynamic return null; public static function unzip(...args:Dynamic):Dynamic return null; public static function zip(...args:Dynamic):Dynamic return null; }"
           Set-Content "source/funkin/backend/system/CommandLineHandler.hx" "package funkin.backend.system;`nclass CommandLineHandler { public static function parseCommandLine(...args:Dynamic):Void {} public static function parse(...args:Dynamic):Void {} public static function handle(...args:Dynamic):Void {} public static function init(...args:Dynamic):Void {} public static function process(...args:Dynamic):Void {} }"
@@ -198,6 +198,21 @@ jobs:
             if ($_.Name -eq "EditorTreeMenu.hx") {
               $new = ($new -split "`n" | Where-Object { $_ -notmatch "\.rotation" }) -join "`n"
             }
+            $new = $new -replace "(?<![\w.])FileSystem\.", "funkin.backend.system.WebFileSystem."
+            if ($_.Name -eq "AudioAnalyzer.hx") {
+              $new = $new -replace "(?m)^\s*import [^;]*ArrayBufferIO[^;]*;\r?\n", ""
+              $new = $new.Replace("ArrayBufferIO", "Dynamic")
+              $new = $new.Replace("buffer.length", "buffer.byteLength")
+            }
+            if ($_.Name -eq "HTML5AudioSource.hx") {
+              $new = $new -replace "(class HTML5AudioSource[^{]*\{)", '$1 var loopTime:Float = 0;'
+            }
+            if ($_.Name -eq "SoundChannel.hx") {
+              $new = $new.Replace("(buf)", "(cast buf)")
+            }
+            if ($_.Name -eq "TranslationUtil.hx") {
+              $new = $new.Replace(".getFiles(", ".list(")
+            }
             if ($new -ne $text) { Set-Content $_.FullName $new }
           }
           $proj = Get-Content "Project.xml" -Raw
@@ -208,6 +223,33 @@ jobs:
           Set-Content "Project.xml" $proj
           Get-ChildItem "source" -Recurse -Filter "*.hx" | Select-String -Pattern "ZipUtil|CommandLineHandler|Sys\." | ForEach-Object { Write-Host "$($_.Path):$($_.LineNumber): $($_.Line.Trim())" }
           Select-String -Path "Project.xml" -Pattern "away3d|flixel-addons" | ForEach-Object { Write-Host $_.Line }
+          if (Test-Path ".haxelib/openfl/git/src") {
+            Get-ChildItem ".haxelib/openfl/git/src" -Recurse -Filter "*.hx" | ForEach-Object {
+              $t = Get-Content $_.FullName -Raw
+              $n = $t.Replace(".__clear(", ".clear(")
+              if ($n -ne $t) { Set-Content $_.FullName $n; Write-Host "Patched __clear in $($_.Name)" }
+            }
+          }
+          Write-Host "=== DIAGNOSTIC LINES ==="
+          $diagFiles = @(
+            "source/funkin/backend/utils/AudioAnalyzer.hx",
+            "source/flx3d/Flx3DCamera.hx",
+            "source/flx3d/Flx3DView.hx",
+            "source/openfl/media/SoundChannel.hx",
+            "source/funkin/backend/utils/TranslationUtil.hx",
+            "source/lime/_internal/backend/html5/HTML5AudioSource.hx"
+          )
+          foreach ($f in $diagFiles) {
+            if (Test-Path $f) {
+              Write-Host "--- $f"
+              $lines = Get-Content $f
+              for ($i = 0; $i -lt [Math]::Min(45, $lines.Count); $i++) { Write-Host "$($i+1): $($lines[$i])" }
+              foreach ($ln in @(86, 104, 112, 188, 226, 230, 257, 454)) {
+                if ($ln -le $lines.Count) { Write-Host "$ln`: $($lines[$ln-1])" }
+              }
+            }
+          }
+          Write-Host "=== END DIAGNOSTICS ==="
           Write-Host "Patch done"
 
       - name: Build HTML5
