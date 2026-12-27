@@ -57,9 +57,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .haxelib
-          key: ${{ runner.os }}-haxelib-html5-v101-v2-${{ hashFiles('building/libs.xml') }}
+          key: ${{ runner.os }}-haxelib-html5-v101-v3-${{ hashFiles('building/libs.xml') }}
           restore-keys: |
-            ${{ runner.os }}-haxelib-html5-v101-v2-
+            ${{ runner.os }}-haxelib-html5-v101-v3-
 
       - name: Install dependencies
         run: haxe -cp commandline -D analyzer-optimize --run Main setup -s --no-vscheck
@@ -106,6 +106,15 @@ jobs:
           }
           haxelib install flixel-addons 3.3.0
           haxelib install away3d
+          Write-Host "=== building/libs.xml ==="
+          Get-Content "building/libs.xml" -ErrorAction SilentlyContinue | ForEach-Object { Write-Host $_ }
+          Write-Host "=== haxelib list before force ==="
+          haxelib list
+          if (Test-Path ".haxelib/openfl/git") { haxelib set openfl git } else { haxelib install openfl 9.3.3; haxelib set openfl 9.3.3 }
+          if (Test-Path ".haxelib/lime/git") { haxelib set lime git } else { haxelib install lime 8.1.2; haxelib set lime 8.1.2 }
+          if (Test-Path ".haxelib/flixel/git") { haxelib set flixel git }
+          Write-Host "=== haxelib list after force ==="
+          haxelib list
           $stub = @'
           package funkin.backend.system;
           #if !macro
