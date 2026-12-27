@@ -81,7 +81,7 @@ jobs:
               }
             }
           }
-          haxelib install flixel-addons
+          haxelib install flixel-addons 3.3.0
           haxelib install away3d
           $stub = @'
           package funkin.backend.system;
@@ -155,7 +155,10 @@ jobs:
           Set-Content "source/funkin/backend/system/WebFileInput.hx" "package funkin.backend.system;`ntypedef WebFileInput = haxe.io.BytesInput;"
           Set-Content "source/funkin/backend/system/WebFileOutput.hx" "package funkin.backend.system;`ntypedef WebFileOutput = haxe.io.BytesOutput;"
           New-Item -ItemType Directory -Force -Path "source/away3d/utils" | Out-Null
-          Set-Content "source/away3d/utils/Utils.hx" "package away3d.utils;`nclass Utils {}"
+          Set-Content "source/away3d/utils/Utils.hx" "package away3d.utils;`nclass Utils { public static function expect<T>(v:T):T return v; }"
+          New-Item -ItemType Directory -Force -Path "source/funkin/editors/charter" | Out-Null
+          Set-Content "source/funkin/editors/charter/ZipUtil.hx" "package funkin.editors.charter;`nclass ZipUtil { public function new(?a:Dynamic, ?b:Dynamic) {} public static function compress(a:Dynamic, ?b:Dynamic):Dynamic return null; public static function decompress(a:Dynamic, ?b:Dynamic):Dynamic return null; }"
+          Set-Content "source/funkin/backend/system/CommandLineHandler.hx" "package funkin.backend.system;`nclass CommandLineHandler { public static function parse(...args:Dynamic):Void {} public static function handle(...args:Dynamic):Void {} public static function init(...args:Dynamic):Void {} public static function process(...args:Dynamic):Void {} }"
           Get-ChildItem "source" -Recurse -Filter "*.hx" | ForEach-Object {
             $text = Get-Content $_.FullName -Raw
             $new = $text.Replace("import sys.FileSystem;", "import funkin.backend.system.WebFileSystem as FileSystem;")
@@ -166,10 +169,11 @@ jobs:
             $new = $new.Replace("sys.io.FileInput", "funkin.backend.system.WebFileInput")
             $new = $new.Replace("sys.io.FileOutput", "funkin.backend.system.WebFileOutput")
             $new = $new.Replace("sys.io.File", "funkin.backend.system.WebFile")
-            $new = $new.Replace("__freqCalculating = true;", "")
-            $new = $new.Replace("__freqCalculating = false;", "")
-            $new = $new.Replace("__freqCalculating", "false")
-            $new = ($new -split "`n" | Where-Object { $_ -notmatch "backdrop\.rotation" }) -join "`n"
+            $new = $new -replace "__freqCalculating\s*=\s*[^;]+;", ""
+            $new = $new.Replace("__freqCalculating", "0")
+            if ($_.Name -eq "EditorTreeMenu.hx") {
+              $new = ($new -split "`n" | Where-Object { $_ -notmatch "\.rotation" }) -join "`n"
+            }
             if ($new -ne $text) { Set-Content $_.FullName $new }
           }
           $proj = Get-Content "Project.xml" -Raw
@@ -178,7 +182,7 @@ jobs:
           }
           $proj = $proj.Replace("</project>", "  <haxelib name=`"away3d`" />`n</project>")
           Set-Content "Project.xml" $proj
-          Get-ChildItem "source" -Recurse -Filter "*.hx" | Select-String -Pattern "ZipUtil|CommandLineHandler" | ForEach-Object { Write-Host "$($_.Path):$($_.LineNumber): $($_.Line.Trim())" }
+          Get-ChildItem "source" -Recurse -Filter "*.hx" | Select-String -Pattern "ZipUtil|CommandLineHandler|Sys\." | ForEach-Object { Write-Host "$($_.Path):$($_.LineNumber): $($_.Line.Trim())" }
           Select-String -Path "Project.xml" -Pattern "away3d|flixel-addons" | ForEach-Object { Write-Host $_.Line }
           Write-Host "Patch done"
 
