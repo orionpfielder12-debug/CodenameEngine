@@ -12,6 +12,8 @@ jobs:
   build-html5:
     runs-on: windows-latest
     timeout-minutes: 60
+    env:
+      NEOCITIES_API_TOKEN: ${{ secrets.NEOCITIES_API_TOKEN }}
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -420,6 +422,156 @@ jobs:
           Copy-Item "modmanifest.txt" "export/release/html5/bin/modmanifest.txt" -Force
           Get-ChildItem "export/release/html5/bin" | ForEach-Object { Write-Host "bin: $($_.Name)" }
           Get-ChildItem "export/release/html5/bin/mods/Dustin" | ForEach-Object { Write-Host "bin/mods/Dustin: $($_.Name)" }
+
+      - name: Size report
+        shell: pwsh
+        run: |
+          $bin = "export/release/html5/bin"
+          $files = Get-ChildItem $bin -Recurse -File
+          Write-Host "TOTAL BUILD MB: $([math]::Round(($files | Measure-Object Length -Sum).Sum / 1MB, 1))"
+          Write-Host "TOTAL FILE COUNT: $($files.Count)"
+          $files | Group-Object Extension | ForEach-Object { [PSCustomObject]@{Ext = $_.Name; Count = $_.Count; MB = [math]::Round(($_.Group | Measure-Object Length -Sum).Sum / 1MB, 1)} } | Sort-Object MB -Descending | ForEach-Object { Write-Host "EXT $($_.Ext) count=$($_.Count) MB=$($_.MB)" }
+          foreach ($folder in @("assets", "mods", "mods/Dustin", "mods/Dustin/videos", "mods/Dustin/songs", "mods/Dustin/images", "mods/Dustin/data")) {
+            $path = Join-Path $bin $folder
+            if (Test-Path $path) {
+              $folderFiles = Get-ChildItem $path -Recurse -File
+              Write-Host "FOLDER $folder MB: $([math]::Round(($folderFiles | Measure-Object Length -Sum).Sum / 1MB, 1)) files=$($folderFiles.Count)"
+            }
+          }
+          Write-Host "LARGEST FILES:"
+          $files | Sort-Object Length -Descending | Select-Object -First 20 | ForEach-Object { Write-Host "$([math]::Round($_.Length / 1MB, 1)) MB  $($_.FullName.Substring((Resolve-Path $bin).Path.Length + 1))" }
+
+      - name: Package small HTML and zip
+        shell: pwsh
+        run: |
+          $index = Get-Content "export/release/html5/bin/index.html" -Raw
+          $loader = $index -replace "(<head[^>]*>)", '$1<base href="https://orionpfielder12-debug.github.io/CodenameEngine/">'
+          Set-Content "Dustin-Small.html" $loader
+          Write-Host "Small HTML KB: $([math]::Round((Get-Item "Dustin-Small.html").Length / 1KB, 1))"
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          if (Test-Path "Dustin-Folder.zip") { Remove-Item "Dustin-Folder.zip" -Force }
+          [System.IO.Compression.ZipFile]::CreateFromDirectory((Resolve-Path "export/release/html5/bin").Path, (Join-Path (Get-Location).Path "Dustin-Folder.zip"), [System.IO.Compression.CompressionLevel]::Optimal, $false)
+          Write-Host "Zip MB: $([math]::Round((Get-Item "Dustin-Folder.zip").Length / 1MB, 1))"
+
+      - name: Upload small HTML loader
+        uses: actions/upload-artifact@v4
+        with:
+          name: Dustin-Small-HTML
+          path: Dustin-Small.html
+          compression-level: 0
+          if-no-files-found: error
+
+      - name: Upload zip folder version
+        uses: actions/upload-artifact@v4
+        with:
+          name: Dustin-Folder-Zip
+          path: Dustin-Folder.zip
+          compression-level: 0
+          if-no-files-found: error
+
+      - name: Upload zip to GoFile
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $response = curl.exe -s --max-time 1800 -F "file=@Dustin-Folder.zip" https://upload.gofile.io/uploadfile
+          Write-Host "GoFile response: $response"
+          try {
+            $json = $response | ConvertFrom-Json
+            Write-Host "GOFILE DOWNLOAD LINK: $($json.data.downloadPage)"
+          } catch {}
+
+      - name: Upload zip to Pixeldrain
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $response = curl.exe -s --max-time 1800 -F "file=@Dustin-Folder.zip" https://pixeldrain.com/api/file
+          Write-Host "Pixeldrain response: $response"
+          try {
+            $json = $response | ConvertFrom-Json
+            if ($json.id) { Write-Host "PIXELDRAIN DOWNLOAD LINK: https://pixeldrain.com/u/$($json.id)" }
+          } catch {}
+
+      - name: Upload zip to Litterbox
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $size = (Get-Item "Dustin-Folder.zip").Length
+          if ($size -lt 1GB) {
+            $response = curl.exe -s --max-time 1800 -F "reqtype=fileupload" -F "time=72h" -F "fileToUpload=@Dustin-Folder.zip" https://litterbox.catbox.moe/resources/internals/api.php
+            Write-Host "LITTERBOX DOWNLOAD LINK: $response"
+          } else {
+            Write-Host "Zip is over 1GB, skipping Litterbox"
+          }
+
+      - name: Prepare Neocities version
+        if: ${{ env.NEOCITIES_API_TOKEN != '' }}
+        shell: pwsh
+        run: |
+          if (Test-Path "neocities-dist") { Remove-Item "neocities-dist" -Recurse -Force }
+          Copy-Item "export/release/html5/bin" "neocities-dist" -Recurse -Force
+          $allowed = @(".apng", ".asc", ".atom", ".avif", ".bin", ".cjs", ".css", ".csv", ".dae", ".eot", ".epub", ".geojson", ".gif", ".glb", ".glsl", ".gltf", ".gpg", ".htm", ".html", ".ico", ".jpeg", ".jpg", ".js", ".json", ".jxl", ".key", ".kml", ".knowl", ".less", ".manifest", ".map", ".markdown", ".md", ".mf", ".mid", ".midi", ".mjs", ".mtl", ".obj", ".opml", ".osdx", ".otf", ".pdf", ".pgp", ".pls", ".png", ".py", ".rdf", ".resolvehandle", ".rss", ".sass", ".scss", ".sf2", ".svg", ".text", ".toml", ".ts", ".tsv", ".ttf", ".txt", ".webapp", ".webmanifest", ".webp", ".woff", ".woff2", ".xcf", ".xml", ".yaml", ".yml")
+          $renamed = 0
+          Get-ChildItem "neocities-dist" -Recurse -File | ForEach-Object {
+            if ($allowed -notcontains $_.Extension.ToLower()) {
+              Rename-Item $_.FullName ($_.Name + ".bin")
+              $renamed++
+            }
+          }
+          Write-Host "Renamed for Neocities: $renamed"
+          $neoFiles = Get-ChildItem "neocities-dist" -Recurse -File
+          Write-Host "Neocities total MB: $([math]::Round(($neoFiles | Measure-Object Length -Sum).Sum / 1MB, 1))"
+          $script = @'
+          <script>
+          (function() {
+            function fix(u) {
+              if (typeof u !== "string") return u;
+              return u.replace(/\.(ogg|mp3|wav|mp4|webm|hx|frag|vert|flac|m4a|aseprite)(?=[?#]|$)/i, ".$1.bin");
+            }
+            var open = XMLHttpRequest.prototype.open;
+            XMLHttpRequest.prototype.open = function(method, url) {
+              arguments[1] = fix(url);
+              return open.apply(this, arguments);
+            };
+            if (window.fetch) {
+              var originalFetch = window.fetch;
+              window.fetch = function(url, options) {
+                if (typeof url === "string") url = fix(url);
+                return originalFetch.call(this, url, options);
+              };
+            }
+            function patchSrc(proto) {
+              var descriptor = Object.getOwnPropertyDescriptor(proto, "src");
+              if (!descriptor || !descriptor.set) return;
+              Object.defineProperty(proto, "src", {
+                get: descriptor.get,
+                set: function(value) { descriptor.set.call(this, fix(value)); },
+                configurable: true,
+                enumerable: descriptor.enumerable
+              });
+            }
+            patchSrc(HTMLImageElement.prototype);
+            patchSrc(HTMLMediaElement.prototype);
+            patchSrc(HTMLSourceElement.prototype);
+            var OriginalAudio = window.Audio;
+            window.Audio = function(src) { return new OriginalAudio(fix(src)); };
+            window.Audio.prototype = OriginalAudio.prototype;
+          })();
+          </script>
+          '@
+          $indexPath = "neocities-dist/index.html"
+          $html = Get-Content $indexPath -Raw
+          $pos = $html.IndexOf("</head>")
+          if ($pos -ge 0) { $html = $html.Insert($pos, $script) } else { $html = $script + $html }
+          Set-Content $indexPath $html
+          Write-Host "Neocities index patched"
+
+      - name: Deploy to Neocities
+        if: ${{ env.NEOCITIES_API_TOKEN != '' }}
+        uses: bcomnes/deploy-to-neocities@v3
+        with:
+          api_key: ${{ secrets.NEOCITIES_API_TOKEN }}
+          dist_dir: neocities-dist
+          cleanup: false
 
       - name: Upload HTML5 build
         uses: actions/upload-artifact@v4
